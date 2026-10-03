@@ -333,11 +333,25 @@ TOPO_EMPTY ?= $(TOPOLOGY_DIR)/00-delete-all-nodes.yaml
 ## Load Balancer manifests
 ## ----------------------------------------------------------------------------|
 TIMEOUT_METALLB_WH ?= 120
-LB_MANIFESTS ?= $(KPT_EXT_PKGS)/metallb/metallb-native.yaml
+LB_MANFIFEST_PACKAGED ?= $(KPT_EXT_PKGS)/metallb/metallb-native.yaml
+LB_MANIFESTS ?= $(LB_MANFIFEST_PACKAGED)
 METALLB_WH_YML = $(KPT_EXT_PKGS)/webhook-tests/metallb-webhook-ready-check.yaml
+
 ifeq ($(IS_EDA_CORE_LESSTHAN_268X),1)
 LB_MANIFESTS := $(CFG)/metallb-native.yaml
+
+# Are we on a 25.12.x release ?
+ifeq ($(findstring 25.12,$(EDA_CORE_VERSION)),25.12)
+# check if the patch version is 9 or higher then use the packaged manifest
+
+ifeq ($(shell patch=$$(echo $(EDA_CORE_VERSION) | cut -d'.' -f3); test "$$patch" -ge 9 && echo yes),yes)
+LB_MANIFESTS := $(LB_MANFIFEST_PACKAGED)
+endif
+
+endif
+
 else
+# If the release is 26.8 or higher execute the metallb webhook ready check for metallb 0.16
 check_metallb_webhook := metallb-is-webhook-ready
 endif
 
@@ -2077,6 +2091,7 @@ SET_NPP_MODE_TARGET | $(SET_NPP_MODE_TARGET)
 TOPO | $(TOPO)
 APP_INSTALL_BULK_TEMPLATE | $(APP_INSTALL_BULK_TEMPLATE)
 EDA_PLATFORM_CMD | $(EDA_PLATFORM_CMD)
+LB_MANIFESTS | $(LB_MANIFESTS)
 EOF
 endef
 
