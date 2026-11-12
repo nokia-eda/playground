@@ -214,6 +214,7 @@ TOPO_CONFIGMAP_NAME ?= eda-topology
 EDA_PLATFORM_CMD ?= platform
 EDACTL_QUERY_OUTPUT_YAML ?= query -o yaml
 TOPOLOGY_LOAD_TARGET=topology-load-using-workflow-wait-to-be-ready topology-load-using-workflow topology-is-workflow-completed
+SET_NPP_MODE_TARGET=set-npp-mode-using-transaction
 NETWORKTOPOLOGY_VERSION=v1
 
 IS_EDA_CORE_VERSION_24X ?= 0
@@ -273,6 +274,7 @@ endif
 ##### Now set core specific options
 ifeq ($(IS_EDA_CORE_LESSTHAN_258X),1)
 EDA_PLATFORM_CMD := cluster
+SET_NPP_MODE_TARGET := set-npp-mode-using-kubectl
 endif
 
 ifeq ($(IS_EDA_CORE_LESSTHAN_2512X),1)
@@ -1512,7 +1514,45 @@ include $(MKLIBS)/topology-load.mk
 topology-load: $(TOPOLOGY_LOAD_TARGET)  ## Load a topology using TOPO=<file>
 
 .PHONY: set-npp-mode
-set-npp-mode: | $(BASE) $(KUBECTL) ## Set NPP mode for all toponodes to $(mode) using edactl patch (DRYRUN=yes for dry-run)
+set-npp-mode: $(SET_NPP_MODE_TARGET) ## Set NPP mode for all toponodes to $(mode) (DRYRUN=yes for dry-run)
+
+### edactl patch is not available in releases < 25.8, patch each toponode with kubectl instead
+.PHONY: set-npp-mode-using-kubectl
+set-npp-mode-using-kubectl: | $(BASE) $(KUBECTL) ## Set NPP mode for all toponodes to $(mode) using kubectl patch (DRYRUN=yes for dry-run)
+	@echo "--> INFO: Setting NPP mode to $(mode) for all toponodes"
+	@{ \
+		dry_run_flag=""																					;\
+		if [ "$(DRYRUN)" = "yes" ] || [ "$(DRYRUN)" = "true" ]; then 									 \
+			dry_run_flag="--dry-run=server"																;\
+			dry_run_mark=" [DRY RUN]"																	;\
+			echo "--> INFO: DRY RUN MODE ENABLED - Changes will be simulated without applying them"; 	 \
+		fi 																								;\
+		toponodes=$$($(KUBECTL) get toponodes.core.eda.nokia.com -A -o jsonpath='{range .items[*]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}') || { \
+			echo "--> ERROR: Failed to list toponodes" 													;\
+			exit 1 																						;\
+		} 																								;\
+		if [ -z "$$toponodes" ]; then 																	 \
+			echo "--> WARN: No toponodes were patched" 													;\
+			exit 0 																						;\
+		fi 																								;\
+		failed_toponodes="" 																			;\
+		while read -r ns name; do 																		 \
+			if $(KUBECTL) patch toponodes.core.eda.nokia.com $$name -n $$ns --type merge -p '{"spec":{"npp":{"mode":"$(mode)"}}}' $$dry_run_flag | $(INDENT_OUT); then \
+				echo "-->$$dry_run_mark OK: Successfully patched toponode $$name in namespace $$ns" 	;\
+			else 																						 \
+				echo "--> ERROR: Failed to patch toponode $$name in namespace $$ns" 					;\
+				failed_toponodes="$$failed_toponodes $$ns/$$name" 										;\
+			fi 																							;\
+		done <<< "$$toponodes" 																			;\
+		if [ -n "$$failed_toponodes" ]; then 															 \
+			echo "--> ERROR: Failed to set NPP mode to $(mode) for toponodes:$$failed_toponodes" 		;\
+			exit 1 																						;\
+		fi 																								;\
+		echo "-->$$dry_run_mark OK: NPP mode set to $(mode) for all toponodes" 						;\
+	}
+
+.PHONY: set-npp-mode-using-transaction
+set-npp-mode-using-transaction: | $(BASE) $(KUBECTL) ## Set NPP mode for all toponodes to $(mode) using edactl patch (DRYRUN=yes for dry-run)
 	@echo "--> INFO: Setting NPP mode to $(mode) for all toponodes"
 	@{ \
 		dry_run_flag=""																					;\
@@ -2033,6 +2073,7 @@ USE_BULK_APP_INSTALL | $(USE_BULK_APP_INSTALL)
 TOPOLOGY_DIR | $(TOPOLOGY_DIR)
 TOPO_CONFIGMAP_NAME | $(TOPO_CONFIGMAP_NAME)
 TOPOLOGY_LOAD_TARGET | $(TOPOLOGY_LOAD_TARGET)
+SET_NPP_MODE_TARGET | $(SET_NPP_MODE_TARGET)
 TOPO | $(TOPO)
 APP_INSTALL_BULK_TEMPLATE | $(APP_INSTALL_BULK_TEMPLATE)
 EDA_PLATFORM_CMD | $(EDA_PLATFORM_CMD)
