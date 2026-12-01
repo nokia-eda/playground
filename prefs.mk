@@ -169,6 +169,17 @@
 # Do not add transport schemes (http/https/ssh) to ASSET_HOST
 # ASSET_HOST := eda-assets-01
 
+# Git path segment after /git/. A software upgrade does not redeploy the
+# Assets VM, so an existing VM is still the older shipyard.
+#   Older Assets VM (edaadm before 5): repos are under /git/<git username>.
+#     The old default user is eda (base64 ZWRh). Uncomment SHIPYARD_V1 and
+#     keep that VM's git credentials. Upgrading EDA does not change them.
+#   Assets VM from edaadm 5: repos are in the Forgejo org (default eda).
+#     Leave SHIPYARD_V1 unset. The git user is eda-admin, not the org.
+#     If FORGEJO_EDA_ORG_NAME was changed, set ASSET_HOST_GIT_ORG to it.
+# ASSET_HOST_GIT_ORG := eda
+# SHIPYARD_V1 := 1
+
 # Option 2: If bringing your own Registry, Git or Artifacts hosting
 #           for anything not being used from the unified asset-host
 #           define the endpoints as:

@@ -67,8 +67,15 @@ ASSET_HOST_REGISTRY_PASSWORD ?= $(shell echo -n "$(B64_ASSET_HOST_REGISTRY_PASSW
 
 # Define the endpoints if using the unified eda asset-host, still allow the user to override them if need be
 ifdef ASSET_HOST
+
+ifdef SHIPYARD_V1
+ASSET_HOST_GIT_ORG ?= $(ASSET_HOST_GIT_USERNAME)
+else
+ASSET_HOST_GIT_ORG ?= eda
+endif
+
 ASSET_HOST_REGISTRY ?= $(ASSET_HOST)
-ASSET_HOST_GIT ?= https://$(ASSET_HOST)/git/$(ASSET_HOST_GIT_USERNAME)
+ASSET_HOST_GIT ?= https://$(ASSET_HOST)/git/$(ASSET_HOST_GIT_ORG)
 ASSET_HOST_ARTIFACTS ?= http://$(ASSET_HOST)/artifacts
 ASSET_HOST_ARTIFACTS_TOOLS_URL ?= https://$(ASSET_HOST)/artifacts
 else
