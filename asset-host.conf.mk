@@ -95,7 +95,7 @@ CATALOG_PKG_SRC ?= $(ASSET_HOST_GIT_URL)/catalog.git
 K8S_HELM_PKG_SRC ?= $(ASSET_HOST_GIT_URL)/connect-k8s-helm-charts.git
 
 ## Tool Versions:
-KUBECTL_VERSION ?= v1.36.2
+KUBECTL_VERSION ?= v1.37.2
 HELM_VERSION ?= v3.21.4
 KPT_VERSION ?= v1.0.0-beta.64
 K9S_VERSION ?= v0.51.0
