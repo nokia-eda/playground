@@ -1508,10 +1508,25 @@ edactl: ## Execute arbitrary edactl command in toolbox (usage: make edactl CMD="
 
 ##@ K8S resources operations
 
+# The system-administrator role is restored from the backup as-is, so the fields added
+# are lost when upgrading from an older release. Only patch them back if the installed
+# ClusterRole CRD knows about coreAccessItems.
+.PHONY: eda-migrate-clusterroles
+eda-migrate-clusterroles: | $(BASE) $(KUBECTL) ## Update the system-administrator role after a backup restore
+	@{	\
+		CRD_FIELD="$$($(KUBECTL) get crd clusterroles.core.eda.nokia.com --output jsonpath='{.spec.versions[*].schema.openAPIV3Schema.properties.spec.properties.coreAccessItems.type}')"	;\
+		if [[ ! -z "$${CRD_FIELD}" ]]; then																		 \
+			echo "--> INFO: Updating system-administrator role with coreAccessItems"							;\
+			$(KUBECTL) --namespace $(EDA_CORE_NAMESPACE) patch clusterroles.core.eda.nokia.com system-administrator --type merge \
+				--patch '{"spec":{"description":"This is the default administrator role for EDA. It cannot be deleted.","coreAccessItems":["*"]}}' | $(INDENT_OUT) ;\
+		fi																										;\
+	}
+
 K8S_UPGRADE_RESOURCES_MACHINE=
 K8S_UPGRADE_RESOURCES_MACHINE += eda-is-core-transaction-load-from-git-ready
 K8S_UPGRADE_RESOURCES_MACHINE += eda-install-proxies
 K8S_UPGRADE_RESOURCES_MACHINE += eda-install-trust
+K8S_UPGRADE_RESOURCES_MACHINE += eda-migrate-clusterroles
 
 .PHONY: eda-upgrade-resources-after-restore
 eda-upgrade-resources-after-restore: | $(BASE) $(K8S_UPGRADE_RESOURCES_MACHINE) ## Post restore of backup upgrade k8s eda custom resources
