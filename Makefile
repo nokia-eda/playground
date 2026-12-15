@@ -2012,19 +2012,25 @@ expose-try-eda-branch: | $(KUBECTL) $(YQ) enforce-domain-name-enforcement ## Cre
 		if [[ -z "$(BRANCH_NAME)" ]]; then																																						 \
 			echo "--> ERROR: BRANCH_NAME is not provided!"																																		;\
 			echo "--> Available branches are:"																																					;\
-			$(KUBECTL) -n $(EDA_CORE_NAMESPACE) get branches.core.eda.nokia.com | $(INDENT_OUT)																									;\
+			$(KUBECTL) -n $(EDA_CORE_NAMESPACE) get virtualclusters.core.eda.nokia.com | $(INDENT_OUT)																							;\
 			exit 1																																												;\
 		fi																																														;\
-		export branches="branches.core.eda.nokia.com"																																			;\
 		export NODEPORT_SVC="$(BUILD)/try-eda-nodeport-aggregated-svc-$(BRANCH_NAME).yaml"																														;\
 		export NODEPORT_ENDPOINTSLICE="$(BUILD)/try-eda-nodeport-aggregated-endpointslice-$(BRANCH_NAME).yaml"																									;\
 		cp -f $(TRYEDA_BRANCH_SVC_FILE_REAL_LOC) "$${NODEPORT_SVC}"																																;\
 		cp -f $(TRYEDA_BRANCH_ENDPOINTSLICE_FILE_REAL_LOC) "$${NODEPORT_ENDPOINTSLICE}"																											;\
 		$(YQ) eval ".metadata.namespace = \"$(EDA_CORE_NAMESPACE)\"" -i "$${NODEPORT_SVC}"																										;\
 		$(YQ) eval ".metadata.namespace = \"$(EDA_CORE_NAMESPACE)\"" -i "$${NODEPORT_ENDPOINTSLICE}"																							;\
-		endpointslice_name="vcluster-$(BRANCH_NAME)-eda-api-x-$(EDA_CORE_NAMESPACE)-x-$(BRANCH_NAME)-vcluster-ipv4"																				;\
-		endpoint_ip="$$($(KUBECTL) -n $(EDA_CORE_NAMESPACE) get endpointslices.discovery.k8s.io $${endpointslice_name} -o=jsonpath='{.endpoints[0].addresses[0]}')"								;\
-		BRANCH_PORT_API="$$($(KUBECTL) -n $(EDA_CORE_NAMESPACE) get $${branches} $(BRANCH_NAME) -o=jsonpath='{.status.port}')"																	;\
+		branch_namespace="$$($(KUBECTL) -n $(EDA_CORE_NAMESPACE) get virtualclusters.core.eda.nokia.com $(BRANCH_NAME) -o=jsonpath='{.status.namespace}')"									;\
+		api_sip="$$($(KUBECTL) -n $${branch_namespace} get sharedipservices.core.eda.nokia.com -l eda.nokia.com/app=apiserver -o=jsonpath='{.items[0].metadata.name}')"						;\
+		BRANCH_PORT_API="$$($(KUBECTL) -n $${branch_namespace} get sharedipservices.core.eda.nokia.com $${api_sip} -o=jsonpath='{.status.allocatedPorts[?(@.name=="apiserverhttps")].port}')"	;\
+		endpoint_ip="$$($(KUBECTL) -n $(EDA_CORE_NAMESPACE) get endpointslices.discovery.k8s.io \
+			-l cluster-shared-ip-service-namespace=$${branch_namespace},cluster-shared-ip-service-name=$${api_sip} \
+			-o=jsonpath='{.items[?(@.addressType=="IPv4")].endpoints[0].addresses[0]}')"																										;\
+		if [[ -z "$${BRANCH_PORT_API}" || -z "$${endpoint_ip}" ]]; then																														 \
+			echo "--> ERROR: the API of branch $(BRANCH_NAME) is not ready yet"																												;\
+			exit 1																																												;\
+		fi																																														;\
 		NODE_PORT=$$(( 32766 - $$(( $${BRANCH_PORT_API} - 9500)) ))																																;\
 		$(YQ) eval ".metadata.name = \"try-eda-aggregated-$(BRANCH_NAME)\"" -i "$${NODEPORT_SVC}"																								;\
 		$(YQ) eval ".spec.ports[0].port = $${BRANCH_PORT_API}" -i "$${NODEPORT_SVC}"																											;\
